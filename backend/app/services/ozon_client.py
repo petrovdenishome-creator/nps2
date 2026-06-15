@@ -79,7 +79,7 @@ class OzonClient:
         reviews = []
         page = 1
         while True:
-            body: dict = {"page": page, "page_size": 100, "sort_dir": "DESC", "sort_field": "CREATED_AT"}
+            body: dict = {"page": page, "page_size": 100, "sort_dir": "DESC", "sort_field": "CREATED_AT", "limit": 100}
             if product_id:
                 body["product_id"] = int(product_id)
             if from_date:
