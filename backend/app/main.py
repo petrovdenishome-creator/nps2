@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.nps import router as nps_router
 from app.api.products import router as products_router
+from app.api.scraper import router as scraper_router
 from app.api.summaries import router as summaries_router
 from app.database import create_tables
 from app.tasks.scheduler import create_scheduler
@@ -31,6 +32,7 @@ app.add_middleware(
 app.include_router(products_router)
 app.include_router(nps_router)
 app.include_router(summaries_router)
+app.include_router(scraper_router)
 
 
 @app.get("/health")

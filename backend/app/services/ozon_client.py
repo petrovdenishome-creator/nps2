@@ -25,13 +25,13 @@ class OzonClient:
             return resp.json()
 
     async def fetch_products(self) -> list[dict]:
-        """Fetch all seller products."""
+        """Fetch all seller products via v3 API."""
         products = []
         last_id = ""
         while True:
             data = await self._post(
-                "/v2/product/list",
-                {"filter": {"visibility": "ALL"}, "last_id": last_id, "limit": 1000},
+                "/v3/product/list",
+                {"filter": {"visibility": "ALL"}, "last_id": last_id, "limit": 100},
             )
             items = data.get("result", {}).get("items", [])
             if not items:
@@ -40,33 +40,17 @@ class OzonClient:
             last_id = data.get("result", {}).get("last_id", "")
             if not last_id:
                 break
-            await asyncio.sleep(0.5)
-
-        # Fetch product details for names and images
-        if not products:
-            return []
-
-        product_ids = [str(p["product_id"]) for p in products]
-        details_data = await self._post(
-            "/v2/product/info/list",
-            {"product_id": product_ids},
-        )
-        details = {
-            str(d["id"]): d
-            for d in details_data.get("result", {}).get("items", [])
-        }
+            await asyncio.sleep(0.3)
 
         result = []
         for p in products:
             pid = str(p["product_id"])
-            detail = details.get(pid, {})
-            result.append(
-                {
-                    "ozon_product_id": pid,
-                    "name": detail.get("name", f"Product {pid}"),
-                    "image_url": (detail.get("images", [None]) or [None])[0],
-                }
-            )
+            result.append({
+                "ozon_product_id": pid,
+                # Name will be updated by scraper; use offer_id as fallback
+                "name": p.get("name") or p.get("offer_id") or f"Продукт {pid}",
+                "image_url": None,
+            })
         return result
 
     async def fetch_reviews(
@@ -75,11 +59,21 @@ class OzonClient:
         from_date: datetime | None = None,
         to_date: datetime | None = None,
     ) -> list[dict]:
-        """Fetch all reviews with optional filters."""
+        """
+        Fetch reviews from Ozon Seller API.
+        Requires 'Premium' subscription on Ozon.
+        Returns empty list if not available — use scraper instead.
+        """
         reviews = []
         page = 1
         while True:
-            body: dict = {"page": page, "page_size": 100, "sort_dir": "DESC", "sort_field": "CREATED_AT", "limit": 100}
+            body: dict = {
+                "page": page,
+                "page_size": 100,
+                "limit": 100,
+                "sort_dir": "DESC",
+                "sort_field": "CREATED_AT",
+            }
             if product_id:
                 body["product_id"] = int(product_id)
             if from_date:
@@ -89,8 +83,14 @@ class OzonClient:
 
             try:
                 data = await self._post("/v1/review/list", body)
+            except httpx.HTTPStatusError as e:
+                if e.response.status_code in (403, 402):
+                    logger.warning("Review API not available (subscription required). Use scraper.")
+                else:
+                    logger.error(f"Ozon API error: {e}")
+                break
             except httpx.HTTPError as e:
-                logger.error(f"Ozon API error fetching reviews: {e}")
+                logger.error(f"HTTP error: {e}")
                 break
 
             items = data.get("reviews", [])
